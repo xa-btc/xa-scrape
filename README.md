@@ -64,3 +64,7 @@ Copy-Item target/release/desktop.exe 'XA Scrape.exe'
 ```
 
 Screenshots use fictional Orbit Desk posts and NASA imagery. The app icon uses the Simple Icons X mark. [NASA Image and Video Library](https://images.nasa.gov/) · [Simple Icons](https://github.com/simple-icons/simple-icons)
+
+## License
+
+[AGPL-3.0-or-later](LICENSE)
