@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en" class="<!-- ARCHIVE_CLASS -->">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://pbs.twimg.com; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>XA Scrape · Post Archive</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --background: #0d141a;
+      --panel: #16222a;
+      --border: #2b414a;
+      --text: #e9f1f2;
+      --muted: #a4b9c1;
+      --accent: #80e4d1;
+      --input: #111c23;
+      --raised: #1d3038;
+      --active: #1c393b;
+      --page-width: 68rem;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      line-height: 1.5;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background); color: var(--text); }
+    .sidebar { position: fixed; inset: 0 auto 0 0; width: 13.5rem; padding: 1.25rem .9rem; background: var(--input); border-right: 1px solid var(--border); }
+    .brand { display: flex; align-items: center; gap: .65rem; padding: 0 .35rem; font-weight: 700; letter-spacing: -.02em; }
+    .brand-icon { display: grid; place-items: center; color: var(--accent); background: var(--active); border: 1px solid #385b60; border-radius: .6rem; width: 2.3rem; height: 2.3rem; font-size: .95rem; }
+    .archive-nav { display: grid; gap: .3rem; margin-top: 1.7rem; }
+    .archive-nav button { display: flex; justify-content: space-between; align-items: center; gap: .5rem; border-color: transparent; background: transparent; color: var(--muted); text-align: left; }
+    .archive-nav button[aria-pressed="true"] { color: var(--accent); background: var(--active); border-color: #385b60; }
+    .nav-count { min-width: 1.6rem; padding: 0 .3rem; border-radius: .35rem; background: var(--raised); text-align: center; font-size: .75rem; }
+    .workspace { margin-left: 13.5rem; }
+    .hero { border-bottom: 1px solid var(--border); background: var(--input); }
+    .hero-content, main { max-width: var(--page-width); padding-inline: clamp(1rem, 4vw, 2.5rem); margin-inline: auto; }
+    .hero-content { padding-block: 1.35rem; display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .5rem 1.25rem; }
+    h1 { font-size: clamp(1.55rem, 4vw, 2.25rem); font-weight: 650; letter-spacing: -.035em; line-height: 1.2; margin: 0; }
+    .archive-info { color: var(--muted); margin: 0; font-size: .85rem; }
+    main { padding-block: 1.5rem 2.5rem; }
+    .coverage { border: 1px solid var(--border); border-radius: .7rem; padding: .75rem 1rem; margin-bottom: .85rem; background: var(--panel); }
+    .coverage > summary { margin: 0; font-weight: 650; }
+    .coverage-note { color: var(--muted); font-size: .875rem; margin: .6rem 0; }
+    .coverage-scroll { overflow-x: auto; }
+    .coverage table { width: 100%; border-collapse: collapse; font-size: .875rem; text-align: left; }
+    .coverage th, .coverage td { padding: .45rem .5rem .45rem 0; border-top: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+    .coverage thead { color: var(--muted); }
+    .coverage a time { color: inherit; }
+    .filters { border: 1px solid var(--border); border-radius: .9rem; padding: 1rem; background: var(--panel); }
+    .search-row, .filter-grid { display: grid; align-items: end; gap: .8rem; }
+    .search-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .filter-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: .85rem; }
+    label { display: grid; min-width: 0; gap: .32rem; color: var(--muted); font-size: .875rem; font-weight: 600; }
+    input, select, button { font: inherit; min-width: 0; border: 1px solid var(--border); border-radius: .46rem; min-height: 2.65rem; color: var(--text); background-color: var(--input); }
+    input, select { width: 100%; padding: .45rem .65rem; font-size: .95rem; }
+    input[type="search"] { font-size: 1rem; }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    select { appearance: none; padding-right: 1.7rem; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right .92rem center, right .62rem center; background-size: .31rem .31rem; background-repeat: no-repeat; }
+    button { padding: .45rem .85rem; cursor: pointer; font-size: .9rem; font-weight: 600; }
+    button:hover:not(:disabled) { background-color: #254047; border-color: var(--accent); }
+    button:disabled { opacity: .4; cursor: default; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .result-header { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; justify-content: space-between; padding-block: 1.35rem .65rem; }
+    h2 { font-size: 1.35rem; margin: 0; }
+    .result-status, .page-status { color: var(--muted); font-size: .875rem; }
+    .posts { max-width: 43rem; padding: 0; margin: 0 auto; list-style: none; display: grid; gap: .85rem; }
+    .post { border: 1px solid var(--border); border-radius: .85rem; padding: clamp(.85rem, 3vw, 1.2rem); background: var(--panel); }
+    .post-meta, .identity { display: flex; align-items: center; gap: .65rem; }
+    .post-meta { justify-content: space-between; }
+    .identity { color: var(--text); text-decoration: none; min-width: 0; }
+    .identity > span { overflow-wrap: anywhere; }
+    .avatar { position: relative; display: grid; flex: 0 0 2.55rem; place-items: center; width: 2.55rem; height: 2.55rem; border-radius: .65rem; overflow: hidden; color: var(--accent); background: var(--active); font-weight: 700; }
+    .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .author { font-size: 1rem; line-height: 1.22; font-weight: 700; display: block; }
+    .handle, time, .feeds, .capture-label, .observed { color: var(--muted); font-size: .84rem; }
+    .capture-label { text-align: right; }
+    p.body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.06rem; line-height: 1.5; margin: .9rem 0; }
+    .body a { text-decoration: none; }
+    .body a:hover { text-decoration: underline; }
+    .media { display: grid; gap: .55rem; margin: .85rem 0; }
+    .media.multiple { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .media figure { min-width: 0; margin: 0; }
+    .media-link { display: block; position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: .8rem; background: var(--input); }
+    .media img { display: block; width: 100%; max-height: 31rem; object-fit: contain; }
+    .media.multiple img { aspect-ratio: 1.4; object-fit: cover; }
+    .media .link-preview { grid-column: 1 / -1; }
+    .media .link-preview img { aspect-ratio: 1.91; object-fit: cover; }
+    .media-caption { position: absolute; inset: auto .5rem .5rem; width: fit-content; max-width: calc(100% - 1rem); padding: .15rem .4rem; border-radius: .25rem; background: #111c23ed; color: var(--text); font-size: .76rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .media figcaption { margin: .23rem .15rem 0; color: var(--muted); font-size: .78rem; }
+    .media-unavailable { display: block; padding: .6rem .75rem; }
+    .media-link:has(.media-unavailable) .media-caption { display: none; }
+    .post-dates { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .85rem; margin-top: .8rem; }
+    .observed, .observed time { color: #f0cb87; }
+    .post-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .4rem 1rem; margin-top: .7rem; padding-top: .6rem; border-top: 1px solid var(--border); font-size: .83rem; }
+    .feeds { overflow-wrap: anywhere; }
+    .post-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .6rem; margin-left: auto; }
+    .post-actions button, .focus-tools button { min-height: 2rem; padding: .28rem .55rem; background: var(--raised); font-size: .8rem; }
+    .focus { width: min(43rem, calc(100% - 1.5rem)); max-width: none; max-height: calc(100% - 1.5rem); padding: 0; border: 0; background: var(--background); color: var(--text); border-radius: .85rem; }
+    .focus::backdrop { background: #080e14ef; }
+    .focus-tools { display: flex; justify-content: space-between; align-items: center; gap: .55rem; position: sticky; top: 0; z-index: 1; padding: .5rem .65rem; background: var(--input); border-bottom: 1px solid var(--border); }
+    .focus-tools span { color: var(--muted); font-size: .82rem; }
+    .focus .post { border: 0; border-radius: 0; }
+    .focus .post-footer, .focus .captured-details { display: none; }
+    a, summary { color: var(--accent); text-underline-offset: .22rem; }
+    summary { cursor: pointer; font-size: .875rem; margin-bottom: .7rem; width: fit-content; }
+    a:hover, summary:hover { color: #c0ffe8; }
+    .pager { margin-top: 1rem; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .75rem; }
+    .empty { border: 1px dashed var(--border); border-radius: .7rem; padding: 2rem 1rem; color: var(--muted); text-align: center; margin: 0; }
+    [hidden] { display: none !important; }
+    @media (max-width: 52rem) {
+      .sidebar { position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem; width: auto; padding: .55rem 1rem; border-right: 0; border-bottom: 1px solid var(--border); }
+      .archive-nav { display: flex; margin: 0; }
+      .workspace { margin-left: 0; }
+    }
+    @media (max-width: 37rem) {
+      .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .post-actions { margin-left: 0; }
+    }
+    @media (max-width: 25rem) { .search-row, .filter-grid { grid-template-columns: minmax(0, 1fr); } }
+  .quoted-post > .author img { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 6px; }
+  .quoted-post { border: 1px solid #394148; border-radius: 12px; padding: 12px; margin: 10px 0; }
+  .border-highlights .post { box-shadow: inset 0 0 0 2px var(--type-border, transparent); }
+  .post[data-type="Post"] { --type-border: #89db99; }
+  .post[data-type="Reply"] { --type-border: #8fc2f6; }
+  .post[data-type="Repost"] { --type-border: #d1b4f5; }
+  .post[data-type="Quote"] { --type-border: #f3d56e; }
+  .repost-credit { color: #d1b4f5; }
+  .repost-credit { font-weight: 600; margin-bottom: .5rem; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">XA</span><span>XA Scrape</span></div>
+    <nav class="archive-nav" aria-label="Archive sections">
+      <button id="show-saved" type="button" aria-pressed="true">Saved posts</button>
+      <button id="show-deleted" type="button" aria-pressed="false">Deleted <span class="nav-count" id="deleted-count"></span></button>
+    </nav>
+  </aside>
+  <div class="workspace">
+  <header class="hero">
+    <div class="hero-content">
+      <h1 id="page-title">Post Archive</h1>
+      <p class="archive-info" id="archive-info"></p>
+    </div>
+  </header>
+  <main>
+    <details class="coverage" id="coverage" hidden>
+      <summary>Historical coverage</summary>
+      <p class="coverage-note">Boundary through the end of January 1, 2024 UTC. Public captures can have gaps. Post dates reflect original publication.</p>
+      <div class="coverage-scroll">
+        <table aria-label="Historical coverage by account">
+          <thead><tr><th scope="col">Account</th><th scope="col">Account created</th><th scope="col">Earliest captured post</th><th scope="col">Closest captured post by cutoff</th></tr></thead>
+          <tbody id="coverage-rows"></tbody>
+        </table>
+      </div>
+    </details>
+    <p class="coverage-note" id="deleted-note" hidden>The monitor recorded these posts as unavailable after previously observing them live. The observation time can differ from the time the post was removed.</p>
+    <form class="filters" role="search" aria-label="Filter archive posts" autocomplete="off">
+      <div class="search-row">
+        <label>Search posts <input id="search" type="search" placeholder="Text, @handle, or post ID"></label>
+        <button id="reset" type="reset">Clear filters</button>
+      </div>
+      <div class="filter-grid">
+        <label id="feed-label">Captured feed <select id="feed"><option value="">All feeds</option></select></label>
+        <label>Post author <select id="author"><option value="">All authors</option></select></label>
+        <label><span id="from-label">From (UTC)</span><input id="from" type="date"></label>
+        <label><span id="through-label">Through (UTC)</span><input id="through" type="date"></label>
+        <label>Images <select id="image-filter"><option value="">All posts</option><option value="any">Any logged image</option><option>photo</option><option>video thumbnail</option><option>link preview</option></select></label>
+        <label>Sort <select id="sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+      </div>
+    </form>
+    <div class="result-header">
+      <h2 id="results-heading" tabindex="-1">Saved posts</h2>
+      <span id="result-status" class="result-status" role="status"></span>
+    </div>
+    <noscript><p class="empty">Enable JavaScript to search and read the saved posts.</p></noscript>
+    <p class="empty" id="empty" hidden></p>
+    <ul class="posts" id="posts" aria-labelledby="results-heading"></ul>
+    <nav class="pager" id="pager" aria-label="Archive pages" hidden>
+      <button id="previous" type="button">Previous</button>
+      <span class="page-status" id="page-status"></span>
+      <button id="next" type="button">Next</button>
+    </nav>
+  </main>
+  </div>
+  <dialog class="focus" id="focus" aria-label="Screenshot view">
+    <div class="focus-tools"><span>Screenshot view</span><button id="close-focus" type="button" autofocus>Close</button></div>
+    <div id="focus-content"></div>
+  </dialog>
+
+  <script type="application/json" id="archive-data"><!-- ARCHIVE_DATA --></script>
+  <script>
+    'use strict';
+
+    const archive = JSON.parse(document.getElementById('archive-data').textContent);
+    const postsPerPage = 25;
+    const form = document.querySelector('form');
+    const search = document.getElementById('search');
+    const feed = document.getElementById('feed');
+    const author = document.getElementById('author');
+    const imageFilter = document.getElementById('image-filter');
+    const from = document.getElementById('from');
+    const through = document.getElementById('through');
+    const sort = document.getElementById('sort');
+    const resultsHeading = document.getElementById('results-heading');
+    const resultsStatus = document.getElementById('result-status');
+    const list = document.getElementById('posts');
+    const empty = document.getElementById('empty');
+    const pager = document.getElementById('pager');
+    const pageStatus = document.getElementById('page-status');
+    const previous = document.getElementById('previous');
+    const next = document.getElementById('next');
+    const showSaved = document.getElementById('show-saved');
+    const showDeleted = document.getElementById('show-deleted');
+    const focus = document.getElementById('focus');
+    const coverage = document.getElementById('coverage');
+    const dateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+    const coverageDateFormat = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
+    const numberFormat = new Intl.NumberFormat();
+    const normalize = text => text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+    let page = 1;
+    let deletedView = false;
+
+    function populateAccounts(select, handles) {
+      const names = new Map(handles.map(handle => [handle.toLowerCase(), handle]));
+      const keys = [...names.keys()].sort((a, b) => a.localeCompare(b));
+      const selected = select.value;
+      select.replaceChildren(select.options[0], ...keys.map(key => new Option(`@${names.get(key)}`, key)));
+      select.value = names.has(selected) ? selected : '';
+      return names.size;
+    }
+
+    function compareDates(a, b, ascending) {
+      if (!a.day || !b.day) return Number(!a.day) - Number(!b.day);
+      const dateOrder = a.timestamp - b.timestamp;
+      const idOrder = a.id.length - b.id.length || a.id.localeCompare(b.id);
+      return (dateOrder || idOrder) * (ascending ? 1 : -1);
+    }
+
+    function prepareEntry(post) {
+      const date = post.observed || post.published || '';
+      return {
+        ...post,
+        feeds: post.feeds || [],
+        images: post.images || [],
+        summary: post.summary || '',
+        day: date.slice(0, 10),
+        timestamp: Date.parse(date),
+        authorKey: post.author.toLowerCase(),
+        feedKeys: (post.feeds || []).map(handle => handle.toLowerCase()),
+        searchable: normalize([
+          `@${post.author}`, post.display_name, ...(post.feeds || []).map(handle => `@${handle}`),
+          post.id, post.url, post.summary, post.post_text, post.details, ...(post.images || []).map(image => image.alt),
+        ].join(' ')),
+      };
+    }
+
+    function orderedEntries(entries) {
+      return {
+        newest: [...entries].sort((a, b) => compareDates(a, b, false)),
+        oldest: [...entries].sort((a, b) => compareDates(a, b, true)),
+      };
+    }
+
+    const entries = archive.posts.map(prepareEntry);
+    const byId = new Map(archive.posts.map(post => [post.id, post]));
+    const deletions = (archive.deleted || []).map(post => prepareEntry({ ...byId.get(post.id), ...post }));
+    const savedOrder = orderedEntries(entries);
+    const deletedOrder = orderedEntries(deletions);
+    const feedCount = populateAccounts(feed, entries.flatMap(post => post.feeds));
+    populateAccounts(author, entries.map(post => post.author));
+    const counts = [[entries.length, 'saved post'], [feedCount, 'captured feed'], [archive.scanCount, 'scan file']];
+    const archiveStats = counts.map(([count, label]) => `${numberFormat.format(count)} ${label}${count === 1 ? '' : 's'}`).join(' · ');
+    const deletionStats = numberFormat.format(deletions.length);
+    document.getElementById('archive-info').textContent = archiveStats;
+    document.getElementById('deleted-count').textContent = deletionStats;
+
+    function element(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text) node.textContent = text;
+      return node;
+    }
+
+    function externalLink(href, text, className) {
+      const link = element('a', className, text);
+      link.href = href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      return link;
+    }
+
+    function webURL(value) {
+      if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return null;
+      try {
+        return new URL(value);
+      } catch {
+        return null;
+      }
+    }
+
+    function imageURL(value) {
+      const url = webURL(value);
+      return url?.origin === 'https://pbs.twimg.com' ? url.href : '';
+    }
+
+    function dateWithSource(record) {
+      if (!Number.isFinite(Date.parse(record?.date))) return element('span', 'feeds', 'Unavailable');
+      const label = coverageDateFormat.format(new Date(record.date));
+      const time = element('time', '', label);
+      time.dateTime = record.date;
+      time.title = `${dateFormat.format(new Date(record.date))} UTC`;
+      const url = webURL(record.url);
+      if (!url) return time;
+      const link = externalLink(url.href);
+      link.append(time);
+      return link;
+    }
+
+    function renderCoverage() {
+      if (!archive.coverage?.length) return;
+      const rows = archive.coverage.map(account => {
+        const row = element('tr');
+        const name = element('th', '', `@${account.handle}`);
+        name.scope = 'row';
+        const created = element('td');
+        const earliest = element('td');
+        const boundary = element('td');
+        created.append(dateWithSource(account.created));
+        earliest.append(dateWithSource(account.earliest));
+        boundary.append(account.boundary ? dateWithSource(account.boundary) : 'No authored post captured');
+        row.append(name, created, earliest, boundary);
+        return row;
+      });
+      document.getElementById('coverage-rows').append(...rows);
+      coverage.hidden = false;
+    }
+
+    function linkedText(text, summary) {
+      const body = element('p', 'body');
+      const urls = summary.match(/https?:\/\/[^\s<]+/gi) || [];
+      const tokens = /https?:\/\/[^\s<]+|(?<![\w@])@[A-Za-z0-9_]{1,15}(?![\w@])|[\w.-]+\.[a-z]{2,}\/[^\s<]*…/gi;
+      let index = 0;
+      for (const match of text.matchAll(tokens)) {
+        const [token] = match;
+        const value = token.replace(/[.,!?;:)\]}]+$/, '');
+        const captured = urls.find(url => url.replace(/^https?:\/\/(www\.)?/i, '').startsWith(value.slice(0, -1)));
+        const url = value.startsWith('@')
+          ? new URL(`https://x.com/${value.slice(1)}`)
+          : webURL(value) || (value.endsWith('…') && webURL(captured));
+        body.append(text.slice(index, match.index));
+        if (url) {
+          const label = /^https?:\/\//i.test(value) ? value.replace(/^https?:\/\/(www\.)?/i, '') : value;
+          body.append(externalLink(url.href, label));
+          body.append(token.slice(value.length));
+        } else {
+          body.append(token);
+        }
+        index = match.index + token.length;
+      }
+      body.append(text.slice(index));
+      return body;
+    }
+
+    function timeElement(date, fallback = 'Publication date unavailable') {
+      if (!Number.isFinite(Date.parse(date))) return element('span', 'feeds', fallback);
+      const time = element('time', '', `${dateFormat.format(new Date(date))} UTC`);
+      time.dateTime = date;
+      return time;
+    }
+
+    function renderMedia(post, focused) {
+      const gallery = element('div', post.images.length > 1 ? 'media multiple' : 'media');
+      for (const image of post.images) {
+        const src = imageURL(image.url);
+        if (!src) continue;
+        const isPreview = image.kind === 'link preview';
+        const preview = isPreview && post.link_preview?.image === image.url ? post.link_preview : null;
+        const target = webURL(preview?.url);
+        const figure = element('figure', isPreview ? 'link-preview' : '');
+        const link = externalLink(target?.href || src, '', 'media-link');
+        const img = element('img');
+        const alt = image.alt || image.kind || 'Captured image';
+        img.alt = preview?.title || alt;
+        img.loading = focused ? 'eager' : 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => img.replaceWith(
+          element('span', 'media-unavailable', `${alt} · Preview unavailable`),
+        ), { once: true });
+        img.src = src;
+        link.append(img);
+        if (preview?.title) link.append(element('span', 'media-caption', preview.title));
+        figure.append(link);
+        if (target) figure.append(element('figcaption', '', `From ${target.hostname.replace(/^www\./, '')}`));
+        else if (image.kind !== 'photo') figure.append(element('figcaption', '', image.kind));
+        gallery.append(figure);
+      }
+      return gallery;
+    }
+
+    function renderPost(post, focused = false) {
+      const item = element('article', 'post');
+      item.dataset.type = post.type || '';
+      const meta = element('div', 'post-meta');
+      const identity = externalLink(`https://x.com/${encodeURIComponent(post.author)}`, '', 'identity');
+      const avatar = element('span', 'avatar', post.author.slice(0, 2).toUpperCase());
+      avatar.setAttribute('aria-hidden', 'true');
+      const avatarSrc = imageURL(post.avatar);
+      if (avatarSrc) {
+        const img = element('img');
+        img.alt = '';
+        img.loading = focused ? 'eager' : 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.addEventListener('error', () => img.remove(), { once: true });
+        img.src = avatarSrc;
+        avatar.append(img);
+      }
+      const name = element('span');
+      if (post.display_name && normalize(post.display_name) !== normalize(post.author)) {
+        name.append(element('span', 'author', post.display_name), element('span', 'handle', `@${post.author}`));
+      } else {
+        name.append(element('span', 'author', `@${post.author}`));
+      }
+      identity.append(avatar, name);
+      meta.append(identity, element('span', 'capture-label', focused ? 'XA Scrape · Archived copy' : 'Archived copy'));
+      const postText = post.post_text || post.summary || post.details || 'No text captured.';
+      if (post.reposted_by?.length) {
+        item.append(element('div', 'repost-credit', 'Reposted by ' + post.reposted_by.map(h => '@' + h).join(', ')));
+      }
+      item.append(meta, linkedText(postText, post.summary));
+      const quote = post.quote;
+      const quotedImages = new Set((quote?.images || []).map(image => image.url));
+      const ownImages = post.images.filter(image => !quotedImages.has(image.url));
+      if (ownImages.length) item.append(renderMedia({...post, images: ownImages}, focused));
+      for (const embedded of [post.quote, post.parent]) {
+        if (!embedded) continue;
+        const quote = embedded;
+        if (embedded === post.parent) item.append(element('div', 'handle', 'Replying to'));
+        const box = element('div', 'quoted-post');
+        const identity = externalLink(quote.url, (quote.name || quote.author) + ' @' + quote.author, 'author');
+        const avatar = imageURL(quote.avatar);
+        if (avatar) {
+          const img = element('img');
+          img.alt = ''; img.src = avatar; img.loading = 'lazy';
+          img.addEventListener('error', () => img.remove(), {once: true});
+          identity.prepend(img);
+        }
+        box.append(identity);
+        box.append(linkedText(quote.text || 'Quoted text unavailable', ''));
+        if (quote.images?.length) box.append(renderMedia(quote, focused));
+        item.append(box);
+      }
+
+      if (post.details && normalize(post.details) !== normalize(postText)) {
+        const details = element('details', 'captured-details');
+        details.append(element('summary', '', 'Full captured text'), linkedText(post.details, post.summary));
+        item.append(details);
+      }
+
+      const dates = element('div', 'post-dates');
+      dates.append(timeElement(post.published));
+      if (post.observed) {
+        const observed = element('span', 'observed', 'Observed unavailable ');
+        observed.append(timeElement(post.observed, 'time unavailable'));
+        dates.append(observed);
+      }
+      item.append(dates);
+      if (focused) return item;
+
+      const footer = element('div', 'post-footer');
+      if (post.feeds.length) {
+        const feedLabels = post.feeds.map(handle => `@${handle}`).join(', ');
+        footer.append(element('span', 'feeds', `Captured in ${feedLabels}`));
+      }
+      const actions = element('div', 'post-actions');
+      const link = externalLink(post.url, 'Open on X');
+      link.setAttribute('aria-label', `Open post by @${post.author} on X`);
+      const screenshot = element('button', '', 'Screenshot view');
+      screenshot.type = 'button';
+      screenshot.addEventListener('click', () => {
+        document.getElementById('focus-content').replaceChildren(renderPost(post, true));
+        focus.showModal();
+        focus.scrollTop = 0;
+      });
+      actions.append(link, screenshot);
+      footer.append(actions);
+      item.append(footer);
+      const row = element('li');
+      row.append(item);
+      return row;
+    }
+
+    function render() {
+      const query = normalize(search.value);
+      const terms = query ? query.split(' ') : [];
+      const startDay = from.value;
+      const endDay = through.value;
+      const invalidRange = startDay && endDay && startDay > endDay;
+      const ordered = (deletedView ? deletedOrder : savedOrder)[sort.value];
+      const results = invalidRange ? [] : ordered.filter(post =>
+        (!imageFilter.value || post.images.some(image => imageFilter.value === 'any' || image.kind.endsWith(imageFilter.value))) &&
+        (deletedView || !feed.value || post.feedKeys.includes(feed.value)) &&
+        (!author.value || post.authorKey === author.value) &&
+        (!startDay || (post.day && post.day >= startDay)) &&
+        (!endDay || (post.day && post.day <= endDay)) &&
+        terms.every(term => post.searchable.includes(term)));
+
+      const pages = Math.max(1, Math.ceil(results.length / postsPerPage));
+      page = Math.min(page, pages);
+      const start = (page - 1) * postsPerPage;
+      list.replaceChildren(...results.slice(start, start + postsPerPage).map(post => renderPost(post)));
+      const count = numberFormat.format(results.length);
+      const end = numberFormat.format(Math.min(start + postsPerPage, results.length));
+      resultsStatus.textContent = results.length
+        ? `Showing ${numberFormat.format(start + 1)}–${end} of ${count}`
+        : '0 matching posts';
+      empty.hidden = results.length > 0;
+      if (invalidRange) empty.textContent = 'Choose a From date on or before the Through date.';
+      else if (deletedView && !deletions.length) empty.textContent = 'No deletion events recorded.';
+      else empty.textContent = deletedView ? 'No deletion events match these filters.' : 'No saved posts match these filters.';
+      pager.hidden = pages < 2;
+      pageStatus.textContent = `Page ${numberFormat.format(page)} of ${numberFormat.format(pages)}`;
+      previous.disabled = page === 1;
+      next.disabled = page === pages;
+    }
+
+    function resetPage() {
+      page = 1;
+      render();
+    }
+
+    function movePage(direction) {
+      page += direction;
+      render();
+      resultsHeading.focus();
+    }
+
+    function setSection(isDeleted) {
+      deletedView = isDeleted;
+      showSaved.setAttribute('aria-pressed', String(!isDeleted));
+      showDeleted.setAttribute('aria-pressed', String(isDeleted));
+      coverage.hidden = isDeleted || !archive.coverage?.length;
+      document.getElementById('deleted-note').hidden = !isDeleted;
+      document.getElementById('feed-label').hidden = isDeleted;
+      feed.disabled = isDeleted;
+      document.getElementById('from-label').textContent = isDeleted ? 'Observed from (UTC)' : 'From (UTC)';
+      document.getElementById('through-label').textContent = isDeleted ? 'Observed through (UTC)' : 'Through (UTC)';
+      document.getElementById('page-title').textContent = isDeleted ? 'Deleted posts' : 'Post Archive';
+      document.getElementById('archive-info').textContent = isDeleted
+        ? `${deletionStats} recorded ${deletions.length === 1 ? 'event' : 'events'}`
+        : archiveStats;
+      resultsHeading.textContent = isDeleted ? 'Recorded deletions' : 'Saved posts';
+      populateAccounts(author, (isDeleted ? deletions : entries).map(post => post.author));
+      resetPage();
+    }
+
+    form.addEventListener('submit', event => event.preventDefault());
+    form.addEventListener('input', resetPage);
+    form.addEventListener('reset', () => setTimeout(resetPage, 0));
+    previous.addEventListener('click', () => movePage(-1));
+    next.addEventListener('click', () => movePage(1));
+    showSaved.addEventListener('click', () => setSection(false));
+    showDeleted.addEventListener('click', () => setSection(true));
+    document.getElementById('close-focus').addEventListener('click', () => focus.close());
+    focus.addEventListener('close', () => document.getElementById('focus-content').replaceChildren());
+    renderCoverage();
+    render();
+  </script>
+</body>
+</html>

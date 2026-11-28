@@ -1,0 +1,38 @@
+# This folder also serves as the live archive. Only public project files belong in Git.
+*
+
+# Rust crate, build script, documentation, and embedded archive template.
+!/.gitignore
+!/Cargo.toml
+!/Cargo.lock
+!/build.rs
+!/README.md
+!/viewer.template.html
+
+# Keep Rust modules discoverable as the source tree grows.
+!/src/
+!/src/**/
+!/src/**/*.rs
+
+# Application artwork.
+!/assets/
+!/assets/app-icon.svg
+!/assets/app-icon.png
+!/assets/app-icon.ico
+
+# Reviewed mock-data screenshots used by the README.
+!/docs/
+!/docs/screenshots/
+!/docs/screenshots/archive.png
+!/docs/screenshots/captured-post.png
+!/docs/screenshots/image-viewer.png
+!/docs/screenshots/media.png
+!/docs/screenshots/monitor.png
+
+# Keep private build inputs and generated directories excluded at any depth.
+xapr/
+target/
+backups/
+monitor-data/
+scans/
+exports/
