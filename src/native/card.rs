@@ -336,28 +336,26 @@ pub(super) fn draw(
                         for im in q["images"].as_array().into_iter().flatten() {
                             draw_image(ui, im, &mut texture, &mut opened);
                         }
+                        publication_time(ui, &p[key]);
                     });
             }
             ui.add_space(8.);
-            if let Some(t) = p["published"]
-                .as_str()
-                .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-            {
-                ui.label(
-                    RichText::new(t.format("%-I:%M %p · %b %-d, %Y UTC").to_string())
-                        .size(13.)
-                        .color(MUTED),
-                );
-            }
+            publication_time(ui, p);
             if deleted {
-                ui.separator();
-                ui.colored_label(
-                    Color32::from_rgb(255, 175, 107),
-                    format!(
-                        "Observed unavailable · {}",
-                        p["observed"].as_str().unwrap_or("")
-                    ),
-                );
+                if let Some(time) = p["observed"]
+                    .as_str()
+                    .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+                {
+                    ui.separator();
+                    ui.colored_label(
+                        Color32::from_rgb(255, 175, 107),
+                        format!(
+                            "Deletion Detected - {}",
+                            time.with_timezone(&chrono::Utc)
+                                .format("%Y-%m-%d %H:%M:%S UTC")
+                        ),
+                    );
+                }
             }
         })
         .response
@@ -375,6 +373,19 @@ pub(super) fn draw(
     }
     (rect, opened)
 }
+fn publication_time(ui: &mut egui::Ui, post: &serde_json::Value) {
+    let label = post["published"]
+        .as_str()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+        .map(|t| {
+            t.with_timezone(&chrono::Utc)
+                .format("%-I:%M %p · %b %-d, %Y UTC")
+                .to_string()
+        })
+        .unwrap_or_else(|| "Publication time unavailable".to_owned());
+    ui.label(RichText::new(label).size(13.).color(MUTED));
+}
+
 fn draw_image(
     ui: &mut egui::Ui,
     im: &serde_json::Value,

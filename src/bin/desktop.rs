@@ -7,6 +7,8 @@ mod accounts;
 mod archive;
 #[path = "../native/card.rs"]
 mod card;
+#[path = "../native/collage.rs"]
+mod collage;
 #[path = "../native/counts.rs"]
 mod counts;
 #[path = "../native/fonts.rs"]
@@ -157,6 +159,7 @@ impl App {
                 posts: vec![],
                 coverage: vec![],
                 deleted: vec![],
+                stats: vec![],
                 feeds: vec![],
                 authors: Default::default(),
             },
@@ -192,7 +195,7 @@ impl App {
             id: String::new(),
             role: false,
         };
-        app.load_archive(false);
+        app.load_archive(true);
         app
     }
     fn load_archive(&self, export: bool) {
@@ -594,7 +597,7 @@ impl App {
             }
         });
         if deleted {
-            ui.label("Previously visible posts that were unavailable on two hourly checks. The cause cannot be verified.");
+            ui.label("Captured posts with an author-deletion notice or repeated evidence of unavailability.");
         }
         if self.coverage && !deleted {
             for row in &self.data.coverage {
@@ -844,6 +847,7 @@ impl eframe::App for App {
                         (2, "Archive"),
                         (5, "Media"),
                         (4, "Deleted"),
+                        (7, "Stats"),
                         (3, "Alerts"),
                     ] {
                         let label = if i == 2 {
@@ -908,6 +912,7 @@ impl eframe::App for App {
                 2 | 4 => self.archive(ui),
                 5 => self.gallery(ui),
                 6 => self.accounts_ui(ui),
+                7 => self.deletion_stats(ui),
                 _ => self.alerts(ui),
             });
         if self.viewer.as_mut().is_some_and(|viewer| viewer.show(ctx)) {
@@ -919,6 +924,46 @@ impl eframe::App for App {
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 3 && args[0] == "--collect-replies" {
+        let root = std::env::current_dir()?;
+        if !root.join("monitor-data").is_dir() { return Err("Run from the archive directory".into()); }
+        let (name, post) = xa_scrape::target(&args[1].to_string_lossy())?;
+        if post.is_some() { return Err("Expected a profile".into()); }
+        let since = scope::cutoff(&args[2].to_string_lossy(), chrono::Utc::now().date_naive())?;
+        let _lock = monitor::scan_lock(&root)?;
+        let result = history::resume(&root, &name, true, since, &Default::default(), |s| println!("{s}"))?;
+        println!("{result}");
+        return Ok(());
+    }
+    if args.first().is_some_and(|v| v == "--audit-accounts") || (args.len() == 1 && args[0] == "--audit-captures") {
+        let accounts = args[0] == "--audit-accounts";
+        let prefix = if accounts { "account-check" } else { "audit" };
+        let root = std::env::current_dir()?;
+        if !root.join("scans").is_dir() || !root.join("monitor-data").is_dir() {
+            return Err("Run from the XA Scrape archive directory".into());
+        }
+        let path = root.join(format!("monitor-data/{prefix}-{}.log", chrono::Utc::now().format("%Y%m%dT%H%M%S%fZ")));
+        let report = fs::File::create_new(path)?;
+        let error = std::cell::Cell::new(None);
+        let log = |line: String| {
+            if let Err(e) = writeln!(&report, "{line}") {
+                error.set(Some(e));
+            }
+        };
+        if accounts {
+            let selected = if args.len() > 1 {
+                let names = args[1..].iter().map(|v| v.to_string_lossy()).collect::<Vec<_>>().join(" ");
+                let handles = monitor::parse_handles(&names)?;
+                if handles.is_empty() { return Err("Expected at least one account".into()); }
+                Some(handles)
+            } else { None };
+            monitor::audit_accounts(&root, selected, log)?;
+        } else { monitor::audit(&root, log)?; archive::load(&root, true)?; }
+        if let Some(e) = error.take() {
+            return Err(e.into());
+        }
+        return Ok(());
+    }
     if args.len() == 1 && args[0] == "--refresh-archive" {
         let root = std::env::current_exe()?.parent().unwrap().to_owned();
         archive::load(&root, true)?;
@@ -932,12 +977,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let archive = archive::load(&root, false)?;
         let id = args[1].to_string_lossy();
         let post = archive
-            .posts
+            .deleted
             .iter()
+            .chain(&archive.posts)
             .find(|p| p["id"] == id.as_ref())
             .ok_or("Post missing from archive")?;
         let output = std::env::current_dir()?.join(&args[2]);
-        settings::atomic(&output, &render::png(&root, post, false)?)?;
+        settings::atomic(&output, &render::png(&root, post, post["observed"].is_string())?)?;
         return Ok(());
     }
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
@@ -965,7 +1011,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap()
         .to_owned();
     fs::create_dir_all(root.join("monitor-data"))?;
-    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/app-icon.png"))?;
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/icons/windows/app.png"))?;
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_icon(icon)

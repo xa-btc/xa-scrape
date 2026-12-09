@@ -12,7 +12,11 @@ fn path(root: &Path, id: &str) -> Option<PathBuf> {
     )
 }
 pub fn cached(root: &Path, id: &str) -> Option<Value> {
-    settings::read(&path(root, id)?).ok()
+    let mut parent = settings::read(&path(root, id)?).ok()?;
+    if parent.is_object() {
+        parent["published"] = json!(super::archive::date(&parent));
+    }
+    Some(parent)
 }
 pub fn needed(p: &Value) -> bool {
     p["is_reply"] == true || p["type"] == "Reply"
@@ -44,7 +48,7 @@ pub fn resolve(root: &Path, child: &Value) -> Option<Value> {
     let handle = parent["author"]["screen_name"].as_str()?;
     let url = format!("https://x.com/{handle}/status/{parent_id}");
     xa_scrape::target(&url).ok()?;
-    let result = json!({"id":parent_id,"author":handle,"url":url,"name":parent["author"]["name"].as_str().unwrap_or(handle),"avatar":parent["author"]["avatar_url"].as_str().filter(|s|super::profiles::valid_avatar(s)),"text":parent["text"].as_str()?,"images":xa_scrape::api_images(&parent)});
+    let result = json!({"published":super::archive::date(&parent),"id":parent_id,"author":handle,"url":url,"name":parent["author"]["name"].as_str().unwrap_or(handle),"avatar":parent["author"]["avatar_url"].as_str().filter(|s|super::profiles::valid_avatar(s)),"text":parent["text"].as_str()?,"images":xa_scrape::api_images(&parent)});
     let _ = settings::atomic(&path(root, id)?, &serde_json::to_vec(&result).ok()?);
     Some(result)
 }

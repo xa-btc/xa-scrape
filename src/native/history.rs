@@ -11,23 +11,42 @@ pub fn resume(
     stop: &super::scope::Stop,
     log: impl Fn(String),
 ) -> Result<String> {
+    resume_feed(root, name, replies, since, stop, &log)
+}
+
+fn resume_feed(
+    root: &Path,
+    name: &str,
+    replies: bool,
+    since: chrono::NaiveDate,
+    stop: &super::scope::Stop,
+    log: &dyn Fn(String),
+) -> Result<String> {
     let removed = super::accounts::removed(root)?;
     let dir = if replies {
         "capture-with-replies"
     } else {
         "capture-timeline"
     };
-    let source = format!(
-        "https://nitter.mizuki.st/{name}/{}rss",
-        if replies { "with_replies/" } else { "" }
-    );
+    let mut source = xa_scrape::feed_url(name, replies);
     let path = root.join("scans").join(dir).join(format!("{name}.json"));
     let mut state = if path.exists() {
         read(&path)?
     } else {
         json!({"profile":name,"source":source,"posts":[],"pages":[],"cursor":null})
     };
-    if state["since"].as_str() != Some(&since.to_string()) || state["status"] != "collecting" {
+    if state["status"] == "collecting" && state["since"].as_str() == Some(&since.to_string()) {
+        if let Some(other) = xa_scrape::alternate_feed(&source) {
+            if state["source"] == other {
+                source = other;
+            }
+        }
+    }
+    if state["since"].as_str() != Some(&since.to_string())
+        || state["status"] != "collecting"
+        || state["source"] != source
+    {
+        state["source"] = json!(source);
         state["cursor"] = serde_json::Value::Null;
         state["pages"] = json!([]);
         state["status"] = json!("collecting");
@@ -62,11 +81,31 @@ pub fn resume(
             atomic(&path, &serde_json::to_vec(&state)?)?;
             continue;
         }
-        let mut request = xa_scrape::FEED_HTTP.get(&source);
-        if let Some(c) = cursor.as_str() {
-            request = request.query(&[("cursor", c)])
+        let (response, used) = xa_scrape::request_feed(&source, cursor.as_str())?;
+        source = used;
+        state["source"] = json!(source);
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            let host = response.url().host_str().unwrap_or("RSS provider");
+            if cursor.is_string() {
+                return Ok(format!(
+                    "@{name}: partial history, {} saved posts. {host} returned 404 for the next page. The cursor is saved for retry.",
+                    seen.len()
+                ));
+            }
+            if !replies {
+                log(format!(
+                    "@{name}: {host} returned 404 for the timeline. Trying history with replies."
+                ));
+                return resume_feed(root, name, true, since, stop, log)
+                    .map(|message| format!("Timeline unavailable. Replies feed: {message}"))
+                    .context(format!("@{name}: timeline and replies history unavailable after {host} returned 404 for the timeline"))
+                    .map_err(|e| anyhow::anyhow!("{e:#}"));
+            }
+            anyhow::bail!(
+                "@{name}: {host} has no replies feed available (HTTP 404). Post availability is unknown. Retry later or configure XA_X_MIRROR."
+            );
         }
-        let response = request.send()?.error_for_status()?;
+        let response = response.error_for_status()?;
         let next = response
             .headers()
             .get("min-id")

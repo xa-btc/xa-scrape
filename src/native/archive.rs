@@ -44,13 +44,24 @@ pub(super) fn date(p: &Value) -> String {
     DateTime::parse_from_rfc2822(s)
         .or_else(|_| DateTime::parse_from_rfc3339(s))
         .or_else(|_| DateTime::parse_from_str(s, "%a %b %d %T %z %Y"))
-        .map(|t| t.with_timezone(&Utc).to_rfc3339())
+        .ok()
+        .map(|t| t.with_timezone(&Utc))
+        .or_else(|| {
+            // Early sequential Twitter IDs do not encode publication time.
+            let id = p["id"].as_str()?.parse::<u64>().ok()?;
+            if id < (1 << 38) {
+                return None;
+            }
+            DateTime::from_timestamp_millis((id >> 22) as i64 + 1288834974657)
+        })
+        .map(|t| t.to_rfc3339())
         .unwrap_or_default()
 }
 pub struct Archive {
     pub posts: Vec<Value>,
     pub coverage: Vec<Value>,
     pub deleted: Vec<Value>,
+    pub stats: Vec<super::collage::Row>,
     pub feeds: Vec<String>,
     pub authors: BTreeMap<String, usize>,
 }
@@ -308,6 +319,7 @@ pub fn load(root: &Path, export: bool) -> Result<Archive> {
     }
     let mut deleted = deleted_posts(root, &posts)?;
     deleted.retain(|p| !p["id"].as_str().is_some_and(|id| removed.contains(id)));
+    let stats = super::collage::rank(root, &deleted, export)?;
     let mut authors = BTreeMap::new();
     for p in &posts {
         for actor in p["reposted_by"]
@@ -349,7 +361,7 @@ pub fn load(root: &Path, export: bool) -> Result<Archive> {
 
     if export {
         let payload = serde_json::to_string(
-            &json!({"posts":posts,"coverage":coverage,"deleted":deleted,"scanCount":files}),
+            &json!({"posts":posts,"coverage":coverage,"deleted":deleted,"scanCount":files,"deletionStats":stats.iter().map(|row| json!({"handle":row.handle,"count":row.count,"pages":row.pages})).collect::<Vec<_>>()}),
         )?
         .replace('<', "\\u003c");
         atomic(
@@ -364,6 +376,7 @@ pub fn load(root: &Path, export: bool) -> Result<Archive> {
         posts,
         coverage,
         deleted,
+        stats,
         authors,
         feeds: feeds.into_iter().collect(),
     })
@@ -383,6 +396,12 @@ fn deleted_posts(root: &Path, posts: &[Value]) -> Result<Vec<Value>> {
     {
         return Ok(vec![]);
     }
+    let mut confirmed = std::collections::HashSet::<String>::new();
+    if db.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='author_deletion')", [], |r| r.get::<_,bool>(0))? {
+        let mut q = db.prepare("SELECT a.post_id FROM author_deletion d JOIN alert a ON a.id=d.alert_id WHERE a.cancelled=0")?;
+        for id in q.query_map([], |r| r.get::<_,String>(0))? { confirmed.insert(id?); }
+    }
+    let historic = super::collage::legacy_evidence(root)?;
     let by_id: std::collections::HashMap<_, _> = posts
         .iter()
         .filter_map(|p| Some((p["id"].as_str()?, p)))
@@ -400,6 +419,10 @@ fn deleted_posts(root: &Path, posts: &[Value]) -> Result<Vec<Value>> {
     for row in rows {
         let (id, author, summary, time) = row?;
         let mut p=by_id.get(id.as_str()).map(|v|(*v).clone()).unwrap_or_else(||json!({"id":id,"author":author,"summary":summary,"url":format!("https://x.com/{author}/status/{id}"),"published":"","images":[],"feeds":[]}));
+        if p["published"].as_str().unwrap_or("").is_empty() {
+            p["published"] = json!(date(&p));
+        }
+        p["author_deleted"] = json!(confirmed.contains(&id) || historic.get(&id).is_some_and(|t| *t >= time.saturating_sub(1)));
         p["observed"] = json!(Utc.timestamp_opt(time, 0).single().map(|d| d.to_rfc3339()));
         out.push(p)
     }

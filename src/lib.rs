@@ -60,6 +60,10 @@ pub fn fetch(url: &str) -> Result<Vec<u8>> {
         .send()
         .and_then(|r| r.error_for_status())
         .map_err(|e| e.without_url().to_string())?;
+    response_bytes(response)
+}
+
+fn response_bytes(response: reqwest::blocking::Response) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
     response
         .take(8388609)
@@ -118,16 +122,90 @@ pub fn api_images(post: &Value) -> Vec<Value> {
 }
 
 pub fn profile(name: &str) -> Result<Value> {
-    wall(name, false)
+    let source = feed_url(name, false);
+    let (response, source) = request_feed(&source, None).map_err(|e| e.to_string())?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        let host = response.url().host_str().unwrap_or("RSS provider");
+        let (page, _) = monitor_replies(name, None)
+            .map_err(|e| format!("@{name}: {host} returned 404 for the timeline. Replies feed: {e}. Post availability is unknown."))?;
+        if page["count"] == 0 {
+            return Err(format!(
+                "@{name}: timeline unavailable and replies feed empty"
+            ));
+        }
+        return Ok(page);
+    }
+    let response = response.error_for_status().map_err(|e| e.to_string())?;
+    parse_wall(name, &source, &response_bytes(response)?, false)
 }
 pub fn monitor_wall(name: &str) -> Result<Value> {
-    wall(name, true)
+    let (response, source) =
+        request_feed(&feed_url(name, false), None).map_err(|e| e.to_string())?;
+    let response = response.error_for_status().map_err(|e| e.to_string())?;
+    parse_wall(name, &source, &response_bytes(response)?, true)
 }
-fn wall(name: &str, allow_empty: bool) -> Result<Value> {
+pub fn monitor_replies(
+    name: &str,
+    cursor: Option<&(String, String)>,
+) -> Result<(Value, Option<(String, String)>)> {
+    let initial = feed_url(name, true);
+    let (source, token) = cursor.map_or((initial.as_str(), None), |(url, token)| {
+        (url.as_str(), Some(token.as_str()))
+    });
+    let (response, source) = request_feed(source, token).map_err(|e| e.to_string())?;
+    let response = response.error_for_status().map_err(|e| e.to_string())?;
+    let next = response
+        .headers()
+        .get("min-id")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| !s.is_empty())
+        .map(|s| (source, s.to_owned()));
+    let url = response.url().to_string();
+    Ok((
+        parse_wall(name, &url, &response_bytes(response)?, true)?,
+        next,
+    ))
+}
+pub fn feed_url(name: &str, replies: bool) -> String {
     let mirror = env::var("XA_X_MIRROR").unwrap_or_else(|_| MIRROR.into());
-    let source = format!("{}/{name}/rss", mirror.trim_end_matches('/'));
-    let bytes = fetch(&source)?;
-    parse_wall(name, &source, &bytes, allow_empty)
+    let suffix = if replies { "with_replies/rss" } else { "rss" };
+    format!("{}/{name}/{suffix}", mirror.trim_end_matches('/'))
+}
+pub fn alternate_feed(source: &str) -> Option<String> {
+    if env::var_os("XA_X_MIRROR").is_some() {
+        return None;
+    }
+    let path = source.strip_prefix(MIRROR)?.strip_prefix('/')?;
+    Some(format!("https://nitter.mie.foundation/{path}"))
+}
+pub fn request_feed(
+    source: &str,
+    cursor: Option<&str>,
+) -> reqwest::Result<(reqwest::blocking::Response, String)> {
+    if let Some(token) = cursor {
+        let page = || FEED_HTTP.get(source).query(&[("cursor", token)]).send();
+        let response = page().or_else(|_| page())?;
+        return Ok((response, source.to_owned()));
+    }
+    first_feed_page(source, alternate_feed(source))
+}
+
+fn first_feed_page(
+    source: &str,
+    alternate: Option<String>,
+) -> reqwest::Result<(reqwest::blocking::Response, String)> {
+    let primary = FEED_HTTP.get(source).send();
+    let retry = match &primary {
+        Err(_) => true,
+        Ok(response) => {
+            response.status().is_server_error()
+                || matches!(response.status().as_u16(), 404 | 408 | 429)
+        }
+    };
+    if retry && let Some(other) = alternate {
+        return Ok((FEED_HTTP.get(&other).send()?, other));
+    }
+    Ok((primary?, source.to_owned()))
 }
 
 pub fn parse_profile(name: &str, source: &str, bytes: &[u8]) -> Result<Value> {
@@ -177,7 +255,9 @@ fn parse_wall(name: &str, source: &str, bytes: &[u8], allow_empty: bool) -> Resu
     if posts.is_empty() && !allow_empty {
         return Err("Mirror supplied no posts for this profile".into());
     }
-    Ok(json!({"profile":name,"source":source,"count":posts.len(),"posts":posts}))
+    Ok(
+        json!({"profile":name,"canonical_handle":channel_url.path().trim_matches('/'),"source":source,"count":posts.len(),"posts":posts}),
+    )
 }
 
 pub fn scan(input: &str) -> Result<Value> {
@@ -192,4 +272,38 @@ pub fn scan(input: &str) -> Result<Value> {
     let mut captured = post.clone();
     captured["images"] = Value::Array(api_images(post));
     Ok(json!({"source":source,"count":1,"posts":[captured]}))
+}
+
+#[cfg(test)]
+mod feed_tests {
+    use super::*;
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        thread,
+    };
+
+    #[test]
+    fn connection_closed_before_headers_uses_the_alternate() {
+        let primary = TcpListener::bind("127.0.0.1:0").unwrap();
+        let alternate = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/sample/rss", primary.local_addr().unwrap());
+        let backup = format!("http://{}/sample/rss", alternate.local_addr().unwrap());
+        thread::scope(|scope| {
+            scope.spawn(move || {
+                drop(primary.accept().unwrap());
+            });
+            let server = scope.spawn(move || {
+                let (mut conn, _) = alternate.accept().unwrap();
+                let mut request = [0; 4096];
+                conn.read(&mut request).unwrap();
+                conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nrss")
+                    .unwrap();
+            });
+            let (response, used) = first_feed_page(&url, Some(backup.clone())).unwrap();
+            assert_eq!(used, backup);
+            assert_eq!(response.text().unwrap(), "rss");
+            server.join().unwrap();
+        });
+    }
 }

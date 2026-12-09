@@ -49,7 +49,7 @@ fn from_rss(html: &Html, images: &Selector) -> Option<Value> {
         .find_map(|el| el.attr("src"))
         .filter(|s| super::profiles::valid_avatar(s));
     Some(
-        json!({"avatar":avatar,"id":id,"author":handle,"name":name,"text":text,"url":format!("https://x.com/{handle}/status/{id}"),"images":xa_scrape::rss_images(&block.html(),images)}),
+        json!({"published":super::archive::date(&json!({"id":id})),"avatar":avatar,"id":id,"author":handle,"name":name,"text":text,"url":format!("https://x.com/{handle}/status/{id}"),"images":xa_scrape::rss_images(&block.html(),images)}),
     )
 }
 
@@ -59,7 +59,7 @@ pub(super) fn capture(p: &Value, fragment: &Html, images: &Selector) -> Option<V
         let url = format!("https://x.com/{handle}/status/{id}");
         if xa_scrape::target(&url).is_ok() {
             return Some(
-                json!({"avatar":q["author"]["avatar_url"].as_str().filter(|s|super::profiles::valid_avatar(s)),"id":id,"author":handle,"name":q["author"]["name"].as_str().unwrap_or(handle),"url":url,"text":q["text"].as_str().unwrap_or(""),"images":xa_scrape::api_images(q)}),
+                json!({"published":super::archive::date(q),"avatar":q["author"]["avatar_url"].as_str().filter(|s|super::profiles::valid_avatar(s)),"id":id,"author":handle,"name":q["author"]["name"].as_str().unwrap_or(handle),"url":url,"text":q["text"].as_str().unwrap_or(""),"images":xa_scrape::api_images(q)}),
             );
         }
     }

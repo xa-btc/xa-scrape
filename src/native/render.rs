@@ -112,7 +112,7 @@ pub fn telegram_png(bytes: Vec<u8>) -> Result<Vec<u8>> {
         scale *= 0.8;
     }
 }
-fn encode(img: &RgbaImage) -> Result<Vec<u8>> {
+pub(super) fn encode(img: &RgbaImage) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     image::codecs::png::PngEncoder::new(&mut buf).write_image(
         img.as_raw(),
@@ -233,41 +233,50 @@ pub fn png(root: &Path, post: &Value, deleted: bool) -> Result<Vec<u8>> {
             ids.insert(id, renderer.create_texture(width, height, &pixels)?);
         }
     }
-    let mut frame = renderer.begin_frame(610, height)?;
-    frame.clear(Color::BLACK);
-    for prim in ctx.tessellate(output.shapes, output.pixels_per_point) {
-        let egui::epaint::Primitive::Mesh(mesh) = prim.primitive else {
-            continue;
-        };
-        let vertices: Vec<_> = mesh
-            .vertices
-            .iter()
-            .map(|v| {
-                let [r, g, b, a] = v.color.to_array();
-                Vertex::new(
-                    [v.pos.x, v.pos.y],
-                    [v.uv.x, v.uv.y],
-                    Color::from_rgba_premultiplied(r, g, b, a),
-                )
-            })
-            .collect();
-        let r = prim.clip_rect;
-        frame.mesh(
-            Mesh {
-                vertices: &vertices,
-                indices: &mesh.indices,
-                texture: Some(*ids.get(&mesh.texture_id).context("Missing image texture")?),
-            },
-            ClipRect::new(
-                r.min.x.floor() as u32,
-                r.min.y.floor() as u32,
-                r.max.x.ceil() as u32,
-                r.max.y.ceil() as u32,
-            ),
-        )?;
+    let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
+    let mut img = RgbaImage::new(610, height as u32);
+    // Render tall cards in strips within the software framebuffer pixel budget.
+    for top in (0..height).step_by(1024) {
+        let rows = (height - top).min(1024);
+        let mut frame = renderer.begin_frame(610, rows)?;
+        frame.clear(Color::BLACK);
+        for prim in &primitives {
+            let egui::epaint::Primitive::Mesh(mesh) = &prim.primitive else {
+                continue;
+            };
+            let vertices: Vec<_> = mesh
+                .vertices
+                .iter()
+                .map(|v| {
+                    let [r, g, b, a] = v.color.to_array();
+                    Vertex::new(
+                        [v.pos.x, v.pos.y - top as f32],
+                        [v.uv.x, v.uv.y],
+                        Color::from_rgba_premultiplied(r, g, b, a),
+                    )
+                })
+                .collect();
+            let r = prim.clip_rect.translate(egui::vec2(0., -(top as f32)));
+            if r.max.y <= 0. || r.min.y >= rows as f32 {
+                continue;
+            }
+            frame.mesh(
+                Mesh {
+                    vertices: &vertices,
+                    indices: &mesh.indices,
+                    texture: Some(*ids.get(&mesh.texture_id).context("Missing image texture")?),
+                },
+                ClipRect::new(
+                    r.min.x.floor() as u32,
+                    r.min.y.floor() as u32,
+                    r.max.x.ceil() as u32,
+                    r.max.y.ceil() as u32,
+                ),
+            )?;
+        }
+        let offset = top * 610 * 4;
+        img.as_mut()[offset..offset + rows * 610 * 4].copy_from_slice(&frame.surface().pixels);
     }
-    let img = RgbaImage::from_raw(610, height as u32, frame.surface().pixels.clone())
-        .context("Invalid card dimensions")?;
     encode(&img)
 }
 #[cfg(test)]

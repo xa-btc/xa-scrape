@@ -114,6 +114,8 @@ impl App {
                         }
                         let count=self.data.authors.get(h).copied().unwrap_or_default();
                         ui.label(format!("{count} posts"));
+                        let deleted = self.data.stats.iter().find(|r| r.handle.eq_ignore_ascii_case(h)).map_or(0, |r| r.count);
+                        ui.label(format!("Deleted {deleted}"));
                         if ui.add_enabled(idle && count>0,egui::Button::new("Delete posts...")).clicked(){self.confirm_delete=Some(h.clone());}
                         if self.account_rows.contains_key(h) && ui.add_enabled(idle,egui::Button::new("Remove entry")).on_hover_text("Remove watchlist entry and its visibility preference. Keep captured posts.").clicked(){let mut rows=self.account_rows.clone();rows.remove(h);self.commit_accounts(rows,true);}
                     });

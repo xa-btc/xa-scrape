@@ -17,9 +17,6 @@
 
 # Application artwork.
 !/assets/
-!/assets/app-icon.svg
-!/assets/app-icon.png
-!/assets/app-icon.ico
 
 # Reviewed mock-data screenshots used by the README.
 !/docs/
@@ -37,3 +34,18 @@ backups/
 monitor-data/
 scans/
 exports/
+
+# Windows application icon inputs
+!/assets/
+!/assets/icons/
+/assets/icons/*
+!/assets/icons/source/
+/assets/icons/source/*
+!/assets/icons/source/app-icon.svg
+!/assets/icons/windows/
+/assets/icons/windows/*
+!/assets/icons/windows/app.ico
+!/assets/icons/windows/app.png
+!/tools/
+/tools/*
+!/tools/verify_windows_icon.ps1

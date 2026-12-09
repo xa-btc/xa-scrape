@@ -22,7 +22,9 @@ pub struct ProfileCount {
 }
 
 fn parse_count(handle: &str, provider: &'static str, data: &Value) -> Result<ProfileCount> {
-    let (user, field) = if provider == "FxTwitter" {
+    let (user, field) = if provider == "FxTwitter v2" {
+        (&data["user"], "statuses")
+    } else if provider == "FxTwitter" {
         (&data["user"], "tweets")
     } else {
         (data, "tweet_count")
@@ -61,16 +63,102 @@ fn parse_count(handle: &str, provider: &'static str, data: &Value) -> Result<Pro
     })
 }
 
-pub fn total(handle: &str) -> Result<ProfileCount> {
+#[derive(Default)]
+pub struct RateLimits {
+    fx: bool,
+    vx: bool,
+}
+
+pub struct SavedAccount {
+    pub handle: String,
+    id: String,
+    provider: Option<String>,
+}
+
+pub fn saved_account(db: &Connection, handle: &str) -> Result<Option<SavedAccount>> {
+    Ok(db.query_row(
+        "SELECT a.handle,a.account_id,s.provider FROM account_total a LEFT JOIN count_source s ON s.handle=a.handle WHERE a.handle=? COLLATE NOCASE",
+        [handle], |r| Ok(SavedAccount {handle:r.get(0)?, id:r.get(1)?, provider:r.get(2)?}),
+    ).optional()?)
+}
+
+pub fn total(
+    handle: &str,
+    saved: Option<&SavedAccount>,
+    limited: &mut RateLimits,
+) -> Result<ProfileCount> {
+    lookup(handle, saved, limited, |url| {
+        let response = xa_scrape::HTTP
+            .get(url)
+            .send()
+            .map_err(|e| e.without_url())?;
+        let status = response.status();
+        if status.is_success() {
+            Ok((status.as_u16(), response.json()?))
+        } else {
+            Ok((status.as_u16(), Value::Null))
+        }
+    })
+}
+
+fn lookup(
+    handle: &str,
+    saved: Option<&SavedAccount>,
+    limited: &mut RateLimits,
+    mut fetch: impl FnMut(&str) -> Result<(u16, Value)>,
+) -> Result<ProfileCount> {
+    let mut routes = vec![(
+        "FxTwitter",
+        format!("https://api.fxtwitter.com/{handle}"),
+        None,
+    )];
+    if let Some(id) = saved.map(|account| &account.id) {
+        if id.parse::<u64>().is_ok() {
+            routes.push((
+                "FxTwitter v2",
+                format!("https://api.fxtwitter.com/2/profile/id:{id}"),
+                Some(id.as_str()),
+            ));
+        }
+    }
+    routes.push((
+        "FxTwitter v2",
+        format!("https://api.fxtwitter.com/2/profile/{handle}"),
+        None,
+    ));
+    routes.push((
+        "VxTwitter",
+        format!("https://api.vxtwitter.com/{handle}"),
+        None,
+    ));
+    if saved.and_then(|account| account.provider.as_deref()) == Some("FxTwitter v2") {
+        routes.sort_by_key(|(provider, _, _)| *provider != "FxTwitter v2");
+    }
     let mut failures = Vec::new();
-    for (provider, host) in [
-        ("FxTwitter", "api.fxtwitter.com"),
-        ("VxTwitter", "api.vxtwitter.com"),
-    ] {
+    for (provider, url, expected_id) in routes {
+        let blocked = if provider == "VxTwitter" {
+            &mut limited.vx
+        } else {
+            &mut limited.fx
+        };
+        if *blocked {
+            if !failures.iter().any(|s: &String| s.starts_with(provider)) {
+                failures.push(format!("{provider} paused after HTTP 429"));
+            }
+            continue;
+        }
         let result = (|| {
-            let bytes = xa_scrape::fetch(&format!("https://{host}/{handle}"))
-                .map_err(anyhow::Error::msg)?;
-            parse_count(handle, provider, &serde_json::from_slice(&bytes)?)
+            let (status, data) = fetch(&url)?;
+            if status == 429 {
+                *blocked = true;
+            }
+            ensure!((200..300).contains(&status), "HTTP {status}");
+            let profile = parse_count(handle, provider, &data)?;
+            ensure!(
+                expected_id.is_none_or(|id| id == profile.identity),
+                "Account ID mismatch"
+            );
+            Ok::<_, anyhow::Error>(profile)
         })();
         match result {
             Ok(profile) => return Ok(profile),
@@ -293,6 +381,38 @@ mod tests {
             wall,
         )? == "decrease under investigation")
     }
+    #[test]
+    fn previous_v2_source_uses_verified_id_first() {
+        let saved = SavedAccount {
+            handle: "Sample".into(),
+            id: "42".into(),
+            provider: Some("FxTwitter v2".into()),
+        };
+        let p = lookup("Sample",Some(&saved), &mut Default::default(), |url| {
+            assert_eq!(url,"https://api.fxtwitter.com/2/profile/id:42");
+            Ok((200,serde_json::json!({"user":{"screen_name":"Sample","id":"42","protected":false,"statuses":15}})))
+        }).unwrap();
+        assert_eq!(p.total, 15);
+    }
+
+    #[test]
+    fn rate_limit_skips_both_fx_routes_but_keeps_vx_available() {
+        let mut limit = RateLimits::default();
+        let mut fx_calls = 0;
+        for _ in 0..2 {
+            let p = lookup("sample",None,&mut limit, |url| {
+                if url.contains("api.fxtwitter") {
+                    fx_calls+=1;
+                    Ok((429,Value::Null))
+                } else {
+                    Ok((200,serde_json::json!({"screen_name":"Sample","id":"42","protected":false,"tweet_count":13,"fetched_on":300})))
+                }
+            }).unwrap();
+            assert_eq!(p.provider, "VxTwitter");
+        }
+        assert_eq!(fx_calls, 1);
+    }
+
     #[test]
     fn switching_provider_or_receiving_stale_count_cannot_trigger_alert() {
         let mut db = setup();

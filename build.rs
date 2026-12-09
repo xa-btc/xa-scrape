@@ -1,5 +1,5 @@
 fn main() {
-    const ICON_PATH: &str = "assets/app-icon.ico";
+    const ICON_PATH: &str = "assets/icons/windows/app.ico";
 
     println!("cargo:rerun-if-changed={ICON_PATH}");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {

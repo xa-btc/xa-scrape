@@ -208,7 +208,7 @@ pub fn notify(
 ) -> Result<()> {
     let cfg = read(&directory().join(format!("{service}.json")))?;
     let text = format!(
-        "Possible deletion by @{author}. The post was unavailable in two hourly checks.\nhttps://x.com/{author}/status/{id}"
+        "Possible deletion by @{author}. The captured post is publicly unavailable.\nhttps://x.com/{author}/status/{id}"
     );
     let excerpt = summary.chars().take(1500).collect::<String>();
     if service == "telegram" {
